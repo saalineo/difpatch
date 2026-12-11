@@ -18,11 +18,11 @@ Everything is exposed from one package: `from difpatch import ...`.
 
 ## Install
 
-difpatch is published on [prefix.dev](https://prefix.dev/saalineo/saalineo) for
+difpatch is published on [prefix.dev](https://prefix.dev/channels/modular-community/packages/difpatch) for
 linux-64 and requires Mojo 1.2.0. In a pixi project:
 
 ```bash
-pixi workspace channel add https://prefix.dev/saalineo/saalineo https://conda.modular.com/max
+pixi workspace channel add https://prefix.dev/modular-community https://conda.modular.com/max
 pixi add difpatch
 ```
 
