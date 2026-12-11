@@ -19,15 +19,16 @@ Everything is exposed from one package: `from difpatch import ...`.
 ## Install
 
 difpatch is published on [prefix.dev](https://prefix.dev/channels/modular-community/packages/difpatch) for
-linux-64 and requires Mojo 1.2.0. In a pixi project:
+`linux-64`, `linux-aarch64`, and `osx-arm64`, and requires Mojo 1.2.0. In a pixi project:
 
 ```bash
 pixi workspace channel add https://prefix.dev/modular-community https://conda.modular.com/max
 pixi add difpatch
 ```
 
-Then import it with `from difpatch import unified_diff, apply_patch`. The package
-is the library only. To get the CLI, build from source.
+Then import it with `from difpatch import unified_diff, apply_patch`, or run the
+`difpatch` CLI (also installable globally via
+`pixi global install --channel https://prefix.dev/modular-community difpatch`).
 
 ## Quick start
 

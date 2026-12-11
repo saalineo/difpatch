@@ -14,8 +14,9 @@ source:
 build:
   number: 0
   script:
-    - mkdir -p ${{ PREFIX }}/lib/mojo
+    - mkdir -p ${{ PREFIX }}/lib/mojo ${{ PREFIX }}/bin
     - mojo precompile src/difpatch -o ${{ PREFIX }}/lib/mojo/difpatch.mojoc
+    - mojo build -I src src/cli.mojo -o ${{ PREFIX }}/bin/difpatch
     # The compiler leaves a first-run marker in the prefix; it is not part of the package.
     - rm -f ${{ PREFIX }}/share/max/firstActivation
 
@@ -31,6 +32,7 @@ requirements:
 tests:
   - script:
       - mojo run smoke_test.mojo
+      - difpatch --help
     files:
       recipe:
         - smoke_test.mojo
