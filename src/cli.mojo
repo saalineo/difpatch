@@ -1,6 +1,6 @@
-from std.sys import argv
+from std.sys import argv, stdout
 
-from difpatch.api import apply_patch, unified_diff
+from difpatch.api import apply_patch_bytes, unified_diff_bytes
 
 comptime USAGE = """usage:
   difpatch [diff] OLD NEW [-U N] [--max-cost N]    print a unified diff
@@ -12,14 +12,11 @@ comptime USAGE = """usage:
   --fuzz N           ignore up to N context lines at hunk ends (default 0)"""
 
 
-def read_text(path: String) raises -> String:
+def read_bytes(path: String) raises -> List[Byte]:
     var file = open(path, "r")
     var bytes = file.read_bytes()
     file.close()
-    try:
-        return String(from_utf8=bytes)
-    except:
-        raise Error(path + ": not valid UTF-8 (difpatch's text API needs UTF-8 input)")
+    return bytes^
 
 
 def number(flag: String, value: String) raises -> Int:
@@ -71,11 +68,14 @@ def main() raises:
     if len(positional) != 2:
         raise Error(USAGE)
 
-    var first = read_text(positional[0])
-    var second = read_text(positional[1])
+    var first = read_bytes(positional[0])
+    var second = read_bytes(positional[1])
+    var output: List[Byte]
     if command == "apply":
         # FILE then PATCH; the result goes to stdout exactly as computed (no added newline).
-        print(apply_patch(first, second, offset, fuzz), end="")
+        output = apply_patch_bytes(Span(first), Span(second), offset, fuzz)
     else:
-        # unified_diff owns the ---/+++ header contract, including these default labels.
-        print(unified_diff(first, second, context, "a/f.txt", "b/f.txt", UInt32(max_cost)), end="")
+        # unified_diff_bytes owns the ---/+++ header contract, including these default labels.
+        output = unified_diff_bytes(Span(first), Span(second), context, "a/f.txt", "b/f.txt", UInt32(max_cost))
+    var out = stdout
+    out.write_bytes(output)

@@ -63,7 +63,9 @@ See the [full documentation](docs/documentation.md) for every type, option and e
 | Function | What it does |
 |---|---|
 | `unified_diff(old, new, context=3, old_label="a/f.txt", new_label="b/f.txt", max_cost=0) -> String` | Unified diff. Returns `""` when the inputs are identical, like `diff` and `git`. |
+| `unified_diff_bytes(old, new, context=3, old_label="a/f.txt", new_label="b/f.txt", max_cost=0) -> List[Byte]` | Byte-level unified diff over `Span[Byte, _]`; does not require valid UTF-8. |
 | `apply_patch(original, patch, max_offset=0, max_fuzz=0) -> String` | Applies a single-file unified diff. **Strict by default**; any rejected hunk raises with the hunk number and the first mismatching line. |
+| `apply_patch_bytes(original, patch, max_offset=0, max_fuzz=0) -> List[Byte]` | Byte-level `apply_patch` over `Span[Byte, _]`; does not require valid UTF-8. |
 | `diff_lines(old, new, max_cost=0) -> DiffResult` | Line-level edit script. `EditOp` indices are 0-based line numbers. |
 | `myers_diff(old: Span[UInt32], new: Span[UInt32], max_cost=0) -> DiffResult` | Low level. Minimal edit script over any two token-ID arrays. |
 
@@ -72,7 +74,7 @@ Lower-level pieces for power users:
 - `tokenize_pair(old_bytes, new_bytes, splitter)` with `LineSplitter`, `WordSplitter` or
   `ByteSplitter` (or your own `Splitter`). Equal tokens get equal IDs across both inputs.
   Feed the IDs to `myers_diff` for word- or byte-level diffs.
-- `group_hunks`, `format_patch`, `parse_patch`, and `apply_report` (the dry-run /
+- `group_hunks`, `format_patch`, `format_patch_bytes`, `parse_patch`, and `apply_report` (the dry-run /
   reject-report form of the patcher, see below).
 
 ### `DiffResult`
@@ -114,7 +116,7 @@ difpatch apply FILE PATCH [--offset N] [--fuzz N]  print FILE with PATCH applied
 Output goes to stdout with nothing added. The exit status is 0 on success and nonzero
 on error (including a failed hunk), so it is not `diff(1)`'s "1 means different".
 Diff headers always use the labels `a/f.txt` and `b/f.txt`, which makes the output apply
-with `patch -p1` to a file named `f.txt`. Inputs must be valid UTF-8.
+with `patch -p1` to a file named `f.txt`. Inputs are processed as raw bytes.
 
 ## How it works
 
@@ -212,7 +214,8 @@ tools/          bench.mojo (stage timings), crosscheck.py (git/patch interop)
 ## Limits
 
 - The text API takes `String`, so it needs valid UTF-8. The byte-level pieces
-  (`tokenize_pair`, `myers_diff`, `parse_patch`, `apply_report`) do not.
+  (`unified_diff_bytes`, `apply_patch_bytes`, `tokenize_pair`, `myers_diff`,
+  `format_patch_bytes`, `parse_patch`, `apply_report`) do not.
 - Single-file patches only. No reverse apply, whitespace-insensitive matching, or git
   extended headers (renames, modes, binary).
 - Offsets are `UInt32`: inputs of 4 GiB or more are rejected.

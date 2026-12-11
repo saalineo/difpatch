@@ -33,7 +33,7 @@ def _push_line(mut out: List[Byte], prefix: Byte, src: Span[Byte, _], span: Span
         _push(out, "\n\\ No newline at end of file\n")
 
 
-def format_patch(
+def format_patch_bytes(
     hunks: List[Hunk],
     old: Span[Byte, _],
     old_spans: List[Span32],
@@ -41,9 +41,10 @@ def format_patch(
     new_spans: List[Span32],
     old_label: String,
     new_label: String,
-) raises -> String:
+) raises -> List[Byte]:
+    """Render hunks as unified diff bytes without requiring UTF-8 input."""
     if len(hunks) == 0:
-        return ""
+        return List[Byte]()
     _validate_label(old_label)
     _validate_label(new_label)
     var out = List[Byte]()
@@ -59,4 +60,17 @@ def format_patch(
                     _push_line(out, 45, old, old_spans[Int(op.old_idx) + k])
                 else:
                     _push_line(out, 32, old, old_spans[Int(op.old_idx) + k])
+    return out^
+
+
+def format_patch(
+    hunks: List[Hunk],
+    old: Span[Byte, _],
+    old_spans: List[Span32],
+    new: Span[Byte, _],
+    new_spans: List[Span32],
+    old_label: String,
+    new_label: String,
+) raises -> String:
+    var out = format_patch_bytes(hunks, old, old_spans, new, new_spans, old_label, new_label)
     return String(from_utf8=out)

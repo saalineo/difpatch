@@ -1,7 +1,25 @@
-from difpatch.api import apply_patch, diff_lines, myers_diff, unified_diff
+from difpatch.api import (
+    apply_patch,
+    apply_patch_bytes,
+    diff_lines,
+    myers_diff,
+    unified_diff,
+    unified_diff_bytes,
+)
 from difpatch.apply import ApplyOptions, apply_report
+from difpatch.format import format_patch, format_patch_bytes
+from difpatch.hunks import group_hunks
 from difpatch.parse import parse_patch
+from difpatch.tokenize import LineSplitter, tokenize_pair
 from support.prng import Prng, copy_lines, join_lines, mutate, random_lines
+
+
+def expect_bytes_eq(name: String, got: List[Byte], want: List[Byte]) raises:
+    if len(got) != len(want):
+        raise Error(name + ": length " + String(len(got)) + " != " + String(len(want)))
+    for i in range(len(got)):
+        if got[i] != want[i]:
+            raise Error(name + ": byte mismatch at " + String(i))
 
 
 def expect_eq(name: String, got: String, want: String) raises:
@@ -149,4 +167,49 @@ def main() raises:
         for i in range(extra):
             lead += "drift" + String(i) + "\n"
         expect_eq("drift " + String(seed), apply_patch(lead + numbered(count, List[Int]()), p, 10), lead + numbered(count, changed))
+
+    # Byte-level API: arbitrary non-UTF-8 bytes (0x00, 0x80, 0xC3, 0xFF, \r, no-eol).
+    var raw_old: List[Byte] = [
+        0xFF, 0x0A,
+        0x00, 0x80, 0x0D, 0x0A,
+        0xC3, 0x28, 0x0A,
+        0xE9,
+    ]
+    var raw_new: List[Byte] = [
+        0xFF, 0x0A,
+        0x00, 0x81, 0x0A,
+        0xC3, 0x28, 0x0A,
+        0xE9, 0x0A,
+    ]
+    var raw_same = raw_old.copy()
+    expect_bytes_eq("bytes identical", unified_diff_bytes(Span(raw_old), Span(raw_same)), List[Byte]())
+    var raw_patch = unified_diff_bytes(Span(raw_old), Span(raw_new))
+    expect_bytes_eq("bytes roundtrip", apply_patch_bytes(Span(raw_old), Span(raw_patch)), raw_new)
+    expect_bytes_eq("bytes ctx0", apply_patch_bytes(Span(raw_old), Span(unified_diff_bytes(Span(raw_old), Span(raw_new), 0))), raw_new)
+
+    # format_patch_bytes succeeds on non-UTF-8; format_patch still validates UTF-8.
+    var raw_pair = tokenize_pair(Span(raw_old), Span(raw_new), LineSplitter())
+    var raw_diff = myers_diff(Span(raw_pair.old.ids), Span(raw_pair.new.ids))
+    var raw_hunks = group_hunks(raw_diff.ops, 3)
+    var fmt_bytes = format_patch_bytes(raw_hunks, Span(raw_old), raw_pair.old.spans, Span(raw_new), raw_pair.new.spans, "a/bin", "b/bin")
+    expect_bytes_eq("format_patch_bytes", fmt_bytes, unified_diff_bytes(Span(raw_old), Span(raw_new), 3, "a/bin", "b/bin"))
+    var format_threw = False
+    try:
+        _ = format_patch(raw_hunks, Span(raw_old), raw_pair.old.spans, Span(raw_new), raw_pair.new.spans, "a/bin", "b/bin")
+    except:
+        format_threw = True
+    if not format_threw:
+        raise Error("format_patch should reject invalid UTF-8")
+
+    # Non-UTF-8 mismatch error stays clean (lossy display, no UTF-8 decode crash).
+    var mismatched: List[Byte] = [0xFE, 0x0A, 0x00, 0x80, 0x0D, 0x0A]
+    var bad_byte_threw = False
+    try:
+        _ = apply_patch_bytes(Span(mismatched), Span(raw_patch))
+    except e:
+        if "does not match" not in String(e):
+            raise Error("bytes mismatch wrong error: " + String(e))
+        bad_byte_threw = True
+    if not bad_byte_threw:
+        raise Error("expected bytes mismatch failure")
     print("patch: PASS")

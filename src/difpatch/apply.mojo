@@ -37,6 +37,9 @@ struct ApplyReport(Movable):
         self.output = output^
         self.results = results^
 
+    def take_output(deinit self) -> List[Byte]:
+        return self.output^
+
 
 def _same_line(orig: Span[Byte, _], o: Span32, patch: Span[Byte, _], line_start: UInt32, line_len: UInt32) -> Bool:
     if o.len != line_len:

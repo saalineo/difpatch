@@ -72,6 +72,7 @@ Returns the unified diff from `old` to `new`.
 - Raises if `context` is negative, or if there are changes and a label contains
   `\n` or `\r`.
 - Avoid tabs in labels: `parse_patch` reads a label only up to the first tab.
+- For arbitrary non-UTF-8 byte buffers, use `unified_diff_bytes(old: Span[Byte, _], new: Span[Byte, _], ...) -> List[Byte]`.
 
 ```mojo
 from difpatch import unified_diff
@@ -105,6 +106,7 @@ hunk is rejected, it raises with the first rejected hunk's message and returns n
 - Raises if `max_offset` or `max_fuzz` is negative.
 - A blank patch, or one with `---`/`+++` headers and no hunks, returns `original`.
 - The labels in the patch are not compared with anything. You choose the input.
+- For arbitrary non-UTF-8 byte buffers, use `apply_patch_bytes(original: Span[Byte, _], patch: Span[Byte, _], max_offset=0, max_fuzz=0) -> List[Byte]`.
 
 ```mojo
 from difpatch import apply_patch, unified_diff
@@ -288,6 +290,7 @@ Output:
 | `myers_diff` | on `pair.old.ids` and `pair.new.ids` |
 | `group_hunks` | `(ops: List[EditOp], context: Int) raises -> List[Hunk]` |
 | `format_patch` | `(hunks, old, old_spans, new, new_spans, old_label, new_label) raises -> String` |
+| `format_patch_bytes` | `(hunks, old, old_spans, new, new_spans, old_label, new_label) raises -> List[Byte]` |
 
 ```mojo
 from difpatch import LineSplitter, format_patch, group_hunks, myers_diff, tokenize_pair
@@ -317,8 +320,8 @@ Output:
 +c
 ```
 
-`format_patch` expects line tokens, and the assembled patch must be valid UTF-8.
-Do not pass it word or byte tokens: the output would not be a usable unified diff.
+`format_patch` and `format_patch_bytes` expect line tokens. `format_patch` validates that the assembled patch is valid UTF-8, while `format_patch_bytes` works on arbitrary bytes.
+Do not pass word or byte tokens: the output would not be a usable unified diff.
 
 **`Hunk`** has `old_start`, `old_count`, `new_start`, `new_count` and `ops`.
 Starts are 1-based. When a count is `0`, the start is the line *before* the change.
@@ -457,7 +460,7 @@ difpatch apply FILE PATCH [--offset N] [--fuzz N]
 - Results go to stdout. `apply` never modifies files.
 - Exit status is `0` on success, **including when the files differ**, and nonzero
   on any error. This differs from `diff`.
-- Both files must be valid UTF-8.
+- Both files are read and written as raw bytes (valid UTF-8 is not required).
 - Diff headers are always `a/f.txt` and `b/f.txt`.
 - An option that does not apply to the command is accepted and ignored.
 - To diff a file literally named `diff` or `apply`, write `difpatch diff apply other`.
