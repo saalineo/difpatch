@@ -67,6 +67,7 @@ Returns the unified diff from `old` to `new`.
 | `context` | Unchanged lines kept around each change. `0` or more. |
 | `old_label`, `new_label` | Text after `---` and `+++`. |
 | `max_cost` | `0` means a minimal diff. See [Performance](#performance-and-limits). |
+| `compact` | `True` (default) slides standalone `DELETE`/`INSERT` runs using Git's indent heuristic while preserving edit distance. Pass `False` for raw Myers boundaries. |
 
 - Identical inputs return `""`, with no headers.
 - Raises if `context` is negative, or if there are changes and a label contains

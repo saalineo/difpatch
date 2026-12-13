@@ -1,4 +1,10 @@
-from difpatch.api import apply_patch, apply_patch_bytes, unified_diff, unified_diff_bytes
+from difpatch.api import (
+    apply_patch,
+    apply_patch_bytes,
+    diff_lines,
+    unified_diff,
+    unified_diff_bytes,
+)
 from support.prng import Prng, copy_lines, join_lines, mutate, random_lines
 
 
@@ -41,6 +47,12 @@ def expect_bytes_round_trip(seed: UInt64, old: List[Byte], new: List[Byte]) rais
 
 def expect_round_trip(seed: UInt64, old: String, new: String) raises:
     try:
+        var raw = diff_lines(old, new, compact=False)
+        var compacted = diff_lines(old, new, compact=True)
+        raw.validate()
+        compacted.validate()
+        if compacted.edit_distance() != raw.edit_distance():
+            raise Error("compaction changed edit distance")
         var patch = unified_diff(old, new)
         var rebuilt = apply_patch(old, patch)
         if rebuilt != new:

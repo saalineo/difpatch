@@ -1,4 +1,5 @@
 from difpatch.apply import ApplyOptions, apply_report
+from difpatch.compact import compact_diff
 from difpatch.hunks import group_hunks
 from difpatch.format import format_patch_bytes
 from difpatch.myers import diff_ids
@@ -11,9 +12,24 @@ def myers_diff(old: Span[UInt32, _], new: Span[UInt32, _], max_cost: UInt32 = 0)
     return diff_ids(old, new, max_cost)
 
 
-def diff_lines(old: String, new: String, max_cost: UInt32 = 0) raises -> DiffResult:
-    var pair = tokenize_pair(old.as_bytes(), new.as_bytes(), LineSplitter())
-    return diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+def diff_lines(
+    old: String, new: String, max_cost: UInt32 = 0, compact: Bool = True
+) raises -> DiffResult:
+    var old_bytes = old.as_bytes()
+    var new_bytes = new.as_bytes()
+    var pair = tokenize_pair(old_bytes, new_bytes, LineSplitter())
+    var result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+    if compact:
+        result = compact_diff(
+            result^,
+            Span(pair.old.ids),
+            old_bytes,
+            pair.old.spans,
+            Span(pair.new.ids),
+            new_bytes,
+            pair.new.spans,
+        )
+    return result^
 
 
 def unified_diff_bytes(
@@ -23,11 +39,22 @@ def unified_diff_bytes(
     old_label: String = "a/f.txt",
     new_label: String = "b/f.txt",
     max_cost: UInt32 = 0,
+    compact: Bool = True,
 ) raises -> List[Byte]:
     """Unified diff of old -> new as raw bytes; empty when they are identical."""
     # The API owns ---/+++ headers; the CLI only supplies its default labels.
     var pair = tokenize_pair(old, new, LineSplitter())
     var result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+    if compact:
+        result = compact_diff(
+            result^,
+            Span(pair.old.ids),
+            old,
+            pair.old.spans,
+            Span(pair.new.ids),
+            new,
+            pair.new.spans,
+        )
     var hunks = group_hunks(result.ops, context)
     return format_patch_bytes(hunks, old, pair.old.spans, new, pair.new.spans, old_label, new_label)
 
@@ -39,9 +66,10 @@ def unified_diff(
     old_label: String = "a/f.txt",
     new_label: String = "b/f.txt",
     max_cost: UInt32 = 0,
+    compact: Bool = True,
 ) raises -> String:
     """Unified diff of old -> new; empty string when they are identical."""
-    var out = unified_diff_bytes(old.as_bytes(), new.as_bytes(), context, old_label, new_label, max_cost)
+    var out = unified_diff_bytes(old.as_bytes(), new.as_bytes(), context, old_label, new_label, max_cost, compact)
     return String(from_utf8=out)
 
 

@@ -17,6 +17,7 @@ from difpatch.tokenize import (
     WordSplitter,
     tokenize_pair,
 )
+from difpatch.compact import compact_diff
 from difpatch.myers import diff_ids
 from difpatch.hunks import group_hunks
 from difpatch.format import format_patch, format_patch_bytes, hunk_header
