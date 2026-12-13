@@ -9,7 +9,7 @@ from difpatch.api import (
 from difpatch.apply import ApplyOptions, apply_report
 from difpatch.format import format_patch, format_patch_bytes
 from difpatch.hunks import group_hunks
-from difpatch.parse import parse_patch
+from difpatch.parse import parse_patch, reverse_patch
 from difpatch.tokenize import LineSplitter, tokenize_pair
 from support.prng import Prng, copy_lines, join_lines, mutate, random_lines
 
@@ -238,4 +238,31 @@ def main() raises:
         bad_byte_threw = True
     if not bad_byte_threw:
         raise Error("expected bytes mismatch failure")
+
+    # Reverse patching: text, non-UTF-8 bytes, no-EOL, empty/add/delete, blank, double-reverse, and metadata.
+    var rev_old = "a\nb\nc\n"
+    var rev_new = "a\nB\nC\nc\n"
+    var rev_patch = unified_diff(rev_old, rev_new, old_label="a/orig", new_label="b/mod")
+    expect_eq("reverse text", apply_patch(rev_new, rev_patch, reverse=True), rev_old)
+    expect_bytes_eq("reverse bytes non-utf8", apply_patch_bytes(Span(raw_new), Span(raw_patch), reverse=True), raw_old)
+    var parsed_fwd = parse_patch(rev_patch.as_bytes())
+    var parsed_rev = reverse_patch(parsed_fwd^)
+    if parsed_rev.old_label != "b/mod" or parsed_rev.new_label != "a/orig":
+        raise Error("reverse_patch did not swap labels")
+    if parsed_rev.hunks[0].old_count != 4 or parsed_rev.hunks[0].new_count != 3:
+        raise Error("reverse_patch did not swap hunk counts")
+    if parsed_rev.inserted_bytes != 2:  # "b\n"
+        raise Error("reverse_patch inserted_bytes mismatch: " + String(parsed_rev.inserted_bytes))
+    var parsed_dbl = reverse_patch(parsed_rev^)
+    if parsed_dbl.old_label != "a/orig" or parsed_dbl.new_label != "b/mod":
+        raise Error("double reverse_patch did not restore labels")
+    expect_eq("reverse add file", apply_patch("x\ny\n", unified_diff("", "x\ny\n"), reverse=True), "")
+    expect_eq("reverse delete file", apply_patch("", unified_diff("x\ny\n", ""), reverse=True), "x\ny\n")
+    expect_eq("reverse blank patch", apply_patch("keep\n", "", reverse=True), "keep\n")
+    var noeol_old = "a\nb"
+    var noeol_new = "a\nB\n"
+    expect_eq("reverse no_eol", apply_patch(noeol_new, unified_diff(noeol_old, noeol_new), reverse=True), noeol_old)
+    var rev_drifted = "hdr\n" + rev_new
+    expect_eq("reverse with offset", apply_patch(rev_drifted, rev_patch, max_offset=5, reverse=True), "hdr\n" + rev_old)
+
     print("patch: PASS")

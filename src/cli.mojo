@@ -6,7 +6,7 @@ comptime VERSION = "0.1.0"
 
 comptime USAGE = """usage:
   difpatch [diff] OLD NEW [-U N] [--max-cost N] [-L LABEL]... [-o PATH]
-  difpatch apply FILE PATCH [--offset N] [--fuzz N] [-i | -o PATH]
+  difpatch apply FILE PATCH [--offset N] [--fuzz N] [-R] [-i | -o PATH]
   difpatch --version
 
 Pass '-' for one input path to read from stdin. Use '--' before paths starting with '-'.
@@ -16,6 +16,7 @@ Pass '-' for one input path to read from stdin. Use '--' before paths starting w
   -L, --label LABEL   override ---/+++ header label (pass twice for old and new)
   --offset N          let hunks drift up to N lines (default 0: exact position only)
   --fuzz N            ignore up to N context lines at hunk ends (default 0)
+  -R, --reverse       apply patch in reverse (apply only)
   -i, --in-place      overwrite FILE with the patched result (apply only)
   -o, --output PATH   write output to PATH instead of stdout
   --version           print version and exit
@@ -81,6 +82,7 @@ def main() raises:
     var output_path = String("")
     var has_output = False
     var in_place = False
+    var reverse = False
     var context_flag = String("")
     var max_cost_flag = String("")
     var label_flag = String("")
@@ -105,6 +107,9 @@ def main() raises:
         elif arg == "--version":
             print("difpatch " + VERSION)
             return
+        elif arg == "-R" or arg == "--reverse":
+            reverse = True
+            i += 1
         elif arg == "-i" or arg == "--in-place":
             in_place = True
             i += 1
@@ -163,6 +168,8 @@ def main() raises:
             raise Error(fuzz_flag + " is only valid with apply")
         if in_place:
             raise Error("-i/--in-place is only valid with apply")
+        if reverse:
+            raise Error("-R/--reverse is only valid with apply")
 
     if in_place and has_output:
         raise Error("-i/--in-place and -o/--output cannot be used together")
@@ -183,7 +190,7 @@ def main() raises:
     var output: List[Byte]
     if command == "apply":
         # FILE then PATCH; the result goes to stdout (or file) exactly as computed (no added newline).
-        output = apply_patch_bytes(Span(first), Span(second), offset, fuzz)
+        output = apply_patch_bytes(Span(first), Span(second), offset, fuzz, reverse)
     else:
         # unified_diff_bytes owns the ---/+++ header contract, including these default labels.
         output = unified_diff_bytes(Span(first), Span(second), context, old_label, new_label, UInt32(max_cost))

@@ -97,7 +97,7 @@ Output:
 ### `apply_patch`
 
 ```mojo
-apply_patch(original: String, patch: String, max_offset: Int = 0, max_fuzz: Int = 0) raises -> String
+apply_patch(original: String, patch: String, max_offset: Int = 0, max_fuzz: Int = 0, reverse: Bool = False) raises -> String
 ```
 
 Applies a single-file patch and returns the new text. It is all or nothing: if any
@@ -107,7 +107,8 @@ hunk is rejected, it raises with the first rejected hunk's message and returns n
 - Raises if `max_offset` or `max_fuzz` is negative.
 - A blank patch, or one with `---`/`+++` headers and no hunks, returns `original`.
 - The labels in the patch are not compared with anything. You choose the input.
-- For arbitrary non-UTF-8 byte buffers, use `apply_patch_bytes(original: Span[Byte, _], patch: Span[Byte, _], max_offset=0, max_fuzz=0) -> List[Byte]`.
+- For arbitrary non-UTF-8 byte buffers, use `apply_patch_bytes(original: Span[Byte, _], patch: Span[Byte, _], max_offset=0, max_fuzz=0, reverse=False) -> List[Byte]`.
+- Pass `reverse=True` (or use `reverse_patch(parsed)` with `apply_report`) to invert a patch.
 
 ```mojo
 from difpatch import apply_patch, unified_diff
@@ -450,7 +451,7 @@ c
 
 ```
 difpatch [diff] OLD NEW [-U N] [--max-cost N] [-L LABEL]... [-o PATH]
-difpatch apply FILE PATCH [--offset N] [--fuzz N] [-i | -o PATH]
+difpatch apply FILE PATCH [--offset N] [--fuzz N] [-R] [-i | -o PATH]
 difpatch --version
 ```
 
@@ -461,6 +462,7 @@ difpatch --version
 | `-L`, `--label LABEL` | diff | `a/f.txt`, `b/f.txt` | Override `---`/`+++` header label (pass up to twice). |
 | `--offset N` | apply | 0 | Maximum line drift. |
 | `--fuzz N` | apply | 0 | Maximum ignored context lines per hunk end. |
+| `-R`, `--reverse` | apply | off | Apply patch in reverse (swap old/new coordinates and `+`/`-`). |
 | `-i`, `--in-place` | apply | off | Overwrite `FILE` after all hunks apply (cannot be used with `-o` or stdin `FILE`). |
 | `-o`, `--output PATH` | diff, apply | stdout | Write output to `PATH` instead of stdout. |
 | `--version` | | | Print version and exit. |

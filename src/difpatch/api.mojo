@@ -3,7 +3,7 @@ from difpatch.compact import compact_diff
 from difpatch.hunks import group_hunks
 from difpatch.format import format_patch_bytes
 from difpatch.myers import diff_ids
-from difpatch.parse import parse_patch
+from difpatch.parse import parse_patch, reverse_patch
 from difpatch.types import DiffResult
 from difpatch.tokenize import LineSplitter, tokenize_pair
 
@@ -74,11 +74,17 @@ def unified_diff(
 
 
 def apply_patch_bytes(
-    original: Span[Byte, _], patch: Span[Byte, _], max_offset: Int = 0, max_fuzz: Int = 0
+    original: Span[Byte, _],
+    patch: Span[Byte, _],
+    max_offset: Int = 0,
+    max_fuzz: Int = 0,
+    reverse: Bool = False,
 ) raises -> List[Byte]:
     """Apply a single-file unified diff over raw bytes. Strict by default: every hunk
     must match exactly where it says. Any rejected hunk raises; use apply_report for a dry run."""
     var parsed = parse_patch(patch)
+    if reverse:
+        parsed = reverse_patch(parsed^)
     var report = apply_report(original, patch, parsed, ApplyOptions(max_offset, max_fuzz))
     for result in report.results:
         if not result.applied:
@@ -87,9 +93,13 @@ def apply_patch_bytes(
 
 
 def apply_patch(
-    original: String, patch: String, max_offset: Int = 0, max_fuzz: Int = 0
+    original: String,
+    patch: String,
+    max_offset: Int = 0,
+    max_fuzz: Int = 0,
+    reverse: Bool = False,
 ) raises -> String:
     """Apply a single-file unified diff. Strict by default: every hunk must match
     exactly where it says. Any rejected hunk raises; use apply_report for a dry run."""
-    var out = apply_patch_bytes(original.as_bytes(), patch.as_bytes(), max_offset, max_fuzz)
+    var out = apply_patch_bytes(original.as_bytes(), patch.as_bytes(), max_offset, max_fuzz, reverse)
     return String(from_utf8=out)

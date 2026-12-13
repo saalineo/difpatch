@@ -169,6 +169,16 @@ def main() -> int:
         )
         assert res.returncode == 0 and b"-one\n+two\n" in res.stdout, res
 
+        # Reverse apply (-R / --reverse) and rejection on diff.
+        rev_target = tmp / "rev_target.txt"
+        rev_target.write_bytes(big_new)
+        res = run(["apply", "-R", str(rev_target), "-"], stdin_bytes=file_diff.stdout)
+        assert res.returncode == 0 and res.stdout == big_old, res
+        res = run(["apply", "--reverse", "-i", str(rev_target), "-"], stdin_bytes=file_diff.stdout)
+        assert res.returncode == 0 and rev_target.read_bytes() == big_old, res
+        res = run(["diff", "-R", str(big_old_path), str(big_new_path)])
+        assert res.returncode != 0 and b"only valid with apply" in res.stderr, res
+
     print("PASS test_cli")
     return 0
 

@@ -223,3 +223,28 @@ def parse_patch(text: Span[Byte, _]) raises -> ParsedPatch:
         else:  # skipping it could silently drop a hunk with a damaged header
             raise Error("difpatch parse: unexpected text at line " + String(_line_no(text, pos)))
     return patch^
+
+
+def reverse_patch(var patch: ParsedPatch) -> ParsedPatch:
+    """Return the inverse patch: swap labels, hunk coordinates/counts, and +/- tags."""
+    var old_label = patch.old_label
+    patch.old_label = patch.new_label
+    patch.new_label = old_label
+    var inserted = 0
+    for hi in range(len(patch.hunks)):
+        ref h = patch.hunks[hi]
+        var old_start = h.old_start
+        var old_count = h.old_count
+        h.old_start = h.new_start
+        h.old_count = h.new_count
+        h.new_start = old_start
+        h.new_count = old_count
+        for li in range(len(h.lines)):
+            ref pl = h.lines[li]
+            if pl.tag == 43:  # '+' -> '-'
+                pl.tag = 45
+            elif pl.tag == 45:  # '-' -> '+'
+                pl.tag = 43
+                inserted += Int(pl.len)
+    patch.inserted_bytes = inserted
+    return patch^
