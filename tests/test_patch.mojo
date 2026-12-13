@@ -9,7 +9,7 @@ from difpatch.api import (
 from difpatch.apply import ApplyOptions, apply_report
 from difpatch.format import format_patch, format_patch_bytes
 from difpatch.hunks import group_hunks
-from difpatch.parse import parse_patch, reverse_patch
+from difpatch.parse import parse_multi_patch, parse_patch, reverse_patch
 from difpatch.tokenize import LineSplitter, tokenize_pair
 from support.prng import Prng, copy_lines, join_lines, mutate, random_lines
 
@@ -264,5 +264,71 @@ def main() raises:
     expect_eq("reverse no_eol", apply_patch(noeol_new, unified_diff(noeol_old, noeol_new), reverse=True), noeol_old)
     var rev_drifted = "hdr\n" + rev_new
     expect_eq("reverse with offset", apply_patch(rev_drifted, rev_patch, max_offset=5, reverse=True), "hdr\n" + rev_old)
+
+    # Multi-file unified diff with git extended headers.
+    var multi = (
+        "diff --git a/old.txt b/old.txt\n"
+        "old mode 100644\n"
+        "new mode 100755\n"
+        "index 1111111..2222222\n"
+        "--- a/old.txt\n"
+        "+++ b/old.txt\n"
+        "@@ -1 +1 @@\n"
+        "-hello\n"
+        "+world\n"
+        "diff --git a/added.txt b/added.txt\n"
+        "new file mode 100644\n"
+        "index 0000000..3333333\n"
+        "--- /dev/null\n"
+        "+++ b/added.txt\n"
+        "@@ -0,0 +1,2 @@\n"
+        "+line1\n"
+        "+line2\n"
+        "diff --git a/gone.txt b/gone.txt\n"
+        "deleted file mode 100644\n"
+        "index 4444444..0000000\n"
+        "--- a/gone.txt\n"
+        "+++ /dev/null\n"
+        "@@ -1 +0,0 @@\n"
+        "-bye\n"
+        "diff --git a/src.txt b/dst.txt\n"
+        "similarity index 100%\n"
+        "rename from src.txt\n"
+        "rename to dst.txt\n"
+        "diff --git a/img.bin b/img.bin\n"
+        "index 5555555..6666666 100644\n"
+        "Binary files a/img.bin and b/img.bin differ\n"
+    )
+    var mp = parse_multi_patch(multi.as_bytes())
+    if len(mp) != 5:
+        raise Error("parse_multi_patch expected 5 files, got " + String(len(mp)))
+    if mp[0].old_label != "a/old.txt" or mp[0].old_mode != "100644" or mp[0].new_mode != "100755":
+        raise Error("parse_multi_patch entry 0 metadata mismatch")
+    var applied0 = apply_report("hello\n".as_bytes(), multi.as_bytes(), mp[0], ApplyOptions())
+    if not applied0.results[0].applied or String(from_utf8=applied0.output) != "world\n":
+        raise Error("parse_multi_patch entry 0 apply failed")
+    if not mp[1].is_new_file or mp[1].is_deleted_file or mp[1].new_mode != "100644":
+        raise Error("parse_multi_patch entry 1 new file metadata mismatch")
+    if not mp[2].is_deleted_file or mp[2].is_new_file or mp[2].old_mode != "100644":
+        raise Error("parse_multi_patch entry 2 deleted file metadata mismatch")
+    if not mp[3].is_rename or mp[3].rename_from != "src.txt" or mp[3].rename_to != "dst.txt" or len(mp[3].hunks) != 0:
+        raise Error("parse_multi_patch entry 3 rename metadata mismatch")
+    if not mp[4].is_binary or mp[4].old_label != "a/img.bin" or mp[4].new_label != "b/img.bin":
+        raise Error("parse_multi_patch entry 4 binary metadata mismatch")
+
+    var empty_mp = parse_multi_patch("   \n\n".as_bytes())
+    if len(empty_mp) != 0:
+        raise Error("parse_multi_patch blank input should return 0 entries")
+
+    # Single-file parse_patch still rejects multi-file patches.
+    var multi_threw = False
+    try:
+        _ = parse_patch(multi.as_bytes())
+    except e:
+        if "multiple files" not in String(e):
+            raise Error("parse_patch multi wrong error: " + String(e))
+        multi_threw = True
+    if not multi_threw:
+        raise Error("parse_patch should still reject multi-file patches")
 
     print("patch: PASS")

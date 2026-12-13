@@ -356,6 +356,10 @@ Accepted:
 - Omitted counts (`@@ -1 +1 @@`) and section headings after the closing `@@`.
 - Empty context lines whose leading space was stripped.
 - `\ No newline at end of file` markers.
+- `parse_multi_patch(text: Span[Byte, _]) raises -> List[ParsedPatch]` parses
+  single- or multi-file unified diffs including `diff --git` headers, `/dev/null`
+  create/delete markers, file modes, renames, and binary notices.
+- `parse_patch` remains single-file and raises if more than one file is present.
 - A `git format-patch` signature (`-- ` followed by a version number or custom
   signature text) at the end. Empty bodies and trailers containing `@@ `, `diff `,
   or a `--- `/`+++ ` header pair are still rejected.

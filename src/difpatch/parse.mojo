@@ -30,12 +30,28 @@ struct ParsedPatch(Movable):
     var new_label: String
     var hunks: List[ParsedHunk]
     var inserted_bytes: Int
+    var is_new_file: Bool
+    var is_deleted_file: Bool
+    var is_rename: Bool
+    var is_binary: Bool
+    var old_mode: String
+    var new_mode: String
+    var rename_from: String
+    var rename_to: String
 
     def __init__(out self):
         self.old_label = ""
         self.new_label = ""
         self.hunks = List[ParsedHunk]()
         self.inserted_bytes = 0
+        self.is_new_file = False
+        self.is_deleted_file = False
+        self.is_rename = False
+        self.is_binary = False
+        self.old_mode = ""
+        self.new_mode = ""
+        self.rename_from = ""
+        self.rename_to = ""
 
 
 def _starts_with(text: Span[Byte, _], pos: Int, lit: StringLiteral) -> Bool:
@@ -145,37 +161,115 @@ def _is_signature(text: Span[Byte, _], pos: Int) -> Bool:
     return True
 
 
-def parse_patch(text: Span[Byte, _]) raises -> ParsedPatch:
-    var patch = ParsedPatch()
+def _trim_slice(text: Span[Byte, _], start: Int, end: Int) -> String:
+    var stop = end
+    while stop > start and (text[stop - 1] == 10 or text[stop - 1] == 13):
+        stop -= 1
+    return String(from_utf8_lossy=text[start:stop])
+
+
+def _starts_with_file_header(text: Span[Byte, _], pos: Int) -> Bool:
+    if _starts_with(text, pos, "diff "):
+        return True
+    var e = _line_end(text, pos)
+    return _starts_with(text, pos, "--- ") and _starts_with(text, e, "+++ ")
+
+
+def _parse_git_diff_labels(text: Span[Byte, _], pos: Int, end: Int, mut patch: ParsedPatch):
+    """Best-effort label extraction from `diff --git a/old b/new` for hunkless entries."""
+    if not _starts_with(text, pos, "diff --git "):
+        return
+    var stop = end
+    while stop > pos and (text[stop - 1] == 10 or text[stop - 1] == 13):
+        stop -= 1
+    var start = pos + 11
+    # Split at the last " b/" separator (byte-safe and handles spaces in simple paths).
+    var split_at = -1
+    var i = stop - 3
+    while i >= start:
+        if text[i] == 32 and text[i + 1] == 98 and text[i + 2] == 47:  # " b/"
+            split_at = i
+            break
+        i -= 1
+    if split_at >= 0:
+        patch.old_label = String(from_utf8_lossy=text[start:split_at])
+        patch.new_label = String(from_utf8_lossy=text[split_at + 1 : stop])
+
+
+def _consume_extended_headers(text: Span[Byte, _], mut pos: Int, mut patch: ParsedPatch):
     var n = len(text)
-    var pos = 0
-    var found = False
     while pos < n:
         var e = _line_end(text, pos)
         if _starts_with(text, pos, "--- ") and _starts_with(text, e, "+++ "):
-            found = True
-            break
+            return
+        if _starts_with(text, pos, "old mode "):
+            patch.old_mode = _trim_slice(text, pos + 9, e)
+        elif _starts_with(text, pos, "new mode "):
+            patch.new_mode = _trim_slice(text, pos + 9, e)
+        elif _starts_with(text, pos, "new file mode "):
+            patch.is_new_file = True
+            patch.new_mode = _trim_slice(text, pos + 14, e)
+        elif _starts_with(text, pos, "deleted file mode "):
+            patch.is_deleted_file = True
+            patch.old_mode = _trim_slice(text, pos + 18, e)
+        elif _starts_with(text, pos, "rename from "):
+            patch.is_rename = True
+            patch.rename_from = _trim_slice(text, pos + 12, e)
+        elif _starts_with(text, pos, "rename to "):
+            patch.is_rename = True
+            patch.rename_to = _trim_slice(text, pos + 10, e)
+        elif (
+            _starts_with(text, pos, "copy from ")
+            or _starts_with(text, pos, "copy to ")
+            or _starts_with(text, pos, "similarity index ")
+            or _starts_with(text, pos, "dissimilarity index ")
+            or _starts_with(text, pos, "index ")
+        ):
+            pass
+        elif _starts_with(text, pos, "Binary files ") or _starts_with(text, pos, "GIT binary patch"):
+            patch.is_binary = True
+        else:
+            return
         pos = e
-    if not found:
-        if not _is_blank(text, 0, n):
-            raise Error("difpatch parse: no unified diff header found")
-        return patch^  # blank patch = no changes
-    patch.old_label = _label(text, pos)
-    pos = _line_end(text, pos)
-    patch.new_label = _label(text, pos)
-    pos = _line_end(text, pos)
+
+
+def _parse_file_section(text: Span[Byte, _], mut pos: Int, mut signed_out: Bool) raises -> ParsedPatch:
+    var patch = ParsedPatch()
+    var n = len(text)
+    if _starts_with(text, pos, "diff "):
+        var e = _line_end(text, pos)
+        _parse_git_diff_labels(text, pos, e, patch)
+        pos = e
+        _consume_extended_headers(text, pos, patch)
+
+    var e = _line_end(text, pos)
+    if pos < n and _starts_with(text, pos, "--- ") and _starts_with(text, e, "+++ "):
+        patch.old_label = _label(text, pos)
+        pos = e
+        patch.new_label = _label(text, pos)
+        pos = _line_end(text, pos)
+        if patch.old_label == "/dev/null":
+            patch.is_new_file = True
+        if patch.new_label == "/dev/null":
+            patch.is_deleted_file = True
+    else:
+        if patch.rename_from != "":
+            patch.old_label = patch.rename_from
+        if patch.rename_to != "":
+            patch.new_label = patch.rename_to
+        return patch^
 
     while pos < n:
-        var e = _line_end(text, pos)
+        var le_hdr = _line_end(text, pos)
         if _starts_with(text, pos, "@@ "):
             var hunk: ParsedHunk
             try:
-                hunk = _parse_header(text, pos, e)
+                hunk = _parse_header(text, pos, le_hdr)
             except err:
                 raise Error("difpatch parse: malformed hunk header at line " + String(_line_no(text, pos)) + ": " + String(err))
             var old_rem = hunk.old_count
             var new_rem = hunk.new_count
-            pos = e
+            pos = le_hdr
             while old_rem > 0 or new_rem > 0:
                 if pos >= n:
                     raise Error("difpatch parse: hunk " + String(len(patch.hunks) + 1) + " is truncated")
@@ -209,27 +303,78 @@ def parse_patch(text: Span[Byte, _]) raises -> ParsedPatch:
             if pos < n and not signed:  # more hunk lines than the header promised
                 var c = text[pos]
                 var next_e = _line_end(text, pos)
-                var next_file = _starts_with(text, pos, "--- ") and _starts_with(text, next_e, "+++ ")
+                var next_file = (_starts_with(text, pos, "--- ") and _starts_with(text, next_e, "+++ ")) or _starts_with(text, pos, "diff ")
                 if not next_file and (c == 32 or c == 43 or c == 45):
                     raise Error("difpatch parse: hunk " + String(len(patch.hunks) + 1) + " has more lines than its header counts")
             hunk.text_end = pos
             patch.hunks.append(hunk^)
             if signed:
+                signed_out = True
                 break
-        elif (_starts_with(text, pos, "--- ") and _starts_with(text, e, "+++ ")) or _starts_with(text, pos, "diff "):
-            raise Error("difpatch parse: multiple files in one patch are not supported (line " + String(_line_no(text, pos)) + ")")
-        elif _is_blank(text, pos, e):
-            pos = e
+        elif _starts_with_file_header(text, pos):
+            break
+        elif _is_signature(text, pos):
+            signed_out = True
+            break
+        elif _is_blank(text, pos, le_hdr):
+            pos = le_hdr
         else:  # skipping it could silently drop a hunk with a damaged header
             raise Error("difpatch parse: unexpected text at line " + String(_line_no(text, pos)))
     return patch^
 
 
+def parse_multi_patch(text: Span[Byte, _]) raises -> List[ParsedPatch]:
+    """Parse a single- or multi-file unified diff (including git extended headers)."""
+    var patches = List[ParsedPatch]()
+    var n = len(text)
+    var pos = 0
+    while pos < n:
+        if _starts_with_file_header(text, pos):
+            break
+        pos = _line_end(text, pos)
+    if pos >= n:
+        if not _is_blank(text, 0, n):
+            raise Error("difpatch parse: no unified diff header found")
+        return patches^  # blank patch = no changes
+
+    var signed = False
+    while pos < n and not signed:
+        var e = _line_end(text, pos)
+        if _is_signature(text, pos):
+            break
+        if _is_blank(text, pos, e):
+            pos = e
+            continue
+        if _starts_with_file_header(text, pos):
+            patches.append(_parse_file_section(text, pos, signed))
+            continue
+        raise Error("difpatch parse: unexpected text at line " + String(_line_no(text, pos)))
+    return patches^
+
+
+def parse_patch(text: Span[Byte, _]) raises -> ParsedPatch:
+    var patches = parse_multi_patch(text)
+    if len(patches) == 0:
+        return ParsedPatch()
+    if len(patches) > 1:
+        raise Error("difpatch parse: multiple files in one patch are not supported")
+    return patches.pop(0)
+
+
 def reverse_patch(var patch: ParsedPatch) -> ParsedPatch:
-    """Return the inverse patch: swap labels, hunk coordinates/counts, and +/- tags."""
+    """Return the inverse patch: swap labels, metadata, hunk coordinates/counts, and +/- tags."""
     var old_label = patch.old_label
     patch.old_label = patch.new_label
     patch.new_label = old_label
+    var was_new = patch.is_new_file
+    patch.is_new_file = patch.is_deleted_file
+    patch.is_deleted_file = was_new
+    var old_mode = patch.old_mode
+    patch.old_mode = patch.new_mode
+    patch.new_mode = old_mode
+    var rename_from = patch.rename_from
+    patch.rename_from = patch.rename_to
+    patch.rename_to = rename_from
     var inserted = 0
     for hi in range(len(patch.hunks)):
         ref h = patch.hunks[hi]

@@ -75,7 +75,7 @@ Lower-level pieces for power users:
   `ByteSplitter` (or your own `Splitter`). Equal tokens get equal IDs across both inputs.
   Feed the IDs to `myers_diff` for word- or byte-level diffs.
 - `compact_diff` (Git-style indent heuristic post-pass, enabled by default in line-level APIs via `compact=True`).
-- `group_hunks`, `format_patch`, `format_patch_bytes`, `parse_patch`, `reverse_patch`, and `apply_report` (the dry-run /
+- `group_hunks`, `format_patch`, `format_patch_bytes`, `parse_patch`, `parse_multi_patch`, `reverse_patch`, and `apply_report` (the dry-run /
   reject-report form of the patcher, see below).
 
 ### `DiffResult`
