@@ -354,8 +354,9 @@ Accepted:
 - Omitted counts (`@@ -1 +1 @@`) and section headings after the closing `@@`.
 - Empty context lines whose leading space was stripped.
 - `\ No newline at end of file` markers.
-- A `git format-patch` signature (`-- ` and a version number) at the end. Custom
-  signature text is rejected.
+- A `git format-patch` signature (`-- ` followed by a version number or custom
+  signature text) at the end. Empty bodies and trailers containing `@@ `, `diff `,
+  or a `--- `/`+++ ` header pair are still rejected.
 
 Rejected with an error:
 
@@ -383,7 +384,7 @@ and non-UTF-8 data.
 
 | Type | Fields |
 |---|---|
-| `ApplyOptions` | `max_offset`, `max_fuzz`. `ApplyOptions()` is strict. |
+| `ApplyOptions` | `max_offset`, `max_fuzz`, `track_drift`. `ApplyOptions()` is strict (`0, 0, False`). |
 | `ApplyReport` | `output: List[Byte]`, `results: List[HunkResult]` (one per hunk, in order) |
 | `HunkResult` | `applied`, `offset`, `fuzz`, `message` |
 
@@ -430,8 +431,10 @@ c
    to `max_fuzz`.
 3. Within one fuzz level the nearest position wins. If two positions at the same
    distance (one above, one below) both match, the hunk is rejected as ambiguous.
-4. Each hunk is searched from its own stated line. The offset found for one hunk
-   is not carried to the next, so `max_offset` must cover the total drift.
+4. By default each hunk is searched from its own stated line, so `max_offset` must
+   cover the total drift. With `track_drift=True`, each hunk shifts its search
+   origin by the previous applied hunk's offset; `HunkResult.offset` still reports
+   the offset from the hunk's stated line.
 5. Only old-side lines are compared. `new_start` does not affect placement.
 6. Removed lines are never fuzzed. Context lines ignored by fuzz keep the bytes
    from your file.
@@ -445,33 +448,40 @@ c
 ## Command line
 
 ```
-difpatch [diff] OLD NEW [-U N] [--max-cost N]
-difpatch apply FILE PATCH [--offset N] [--fuzz N]
+difpatch [diff] OLD NEW [-U N] [--max-cost N] [-L LABEL]... [-o PATH]
+difpatch apply FILE PATCH [--offset N] [--fuzz N] [-i | -o PATH]
+difpatch --version
 ```
 
 | Option | Applies to | Default | Meaning |
 |---|---|---|---|
 | `-U N`, `--context N` | diff | 3 | Context lines per hunk. |
 | `--max-cost N` | diff | 0 | Search limit; `0` is unlimited. At most 4294967295. |
+| `-L`, `--label LABEL` | diff | `a/f.txt`, `b/f.txt` | Override `---`/`+++` header label (pass up to twice). |
 | `--offset N` | apply | 0 | Maximum line drift. |
 | `--fuzz N` | apply | 0 | Maximum ignored context lines per hunk end. |
+| `-i`, `--in-place` | apply | off | Overwrite `FILE` after all hunks apply (cannot be used with `-o` or stdin `FILE`). |
+| `-o`, `--output PATH` | diff, apply | stdout | Write output to `PATH` instead of stdout. |
+| `--version` | | | Print version and exit. |
 | `-h`, `--help` | | | Print usage. |
 
-- Results go to stdout. `apply` never modifies files.
+- Results go to stdout unless `-o`/`--output` or `-i`/`--in-place` is given.
+- Pass `-` for one input path to read raw bytes from stdin. Passing `-` for both inputs is an error.
+- Use `--` to end option parsing before filenames starting with `-` (or a file literally named `diff` or `apply`).
 - Exit status is `0` on success, **including when the files differ**, and nonzero
   on any error. This differs from `diff`.
-- Both files are read and written as raw bytes (valid UTF-8 is not required).
-- Diff headers are always `a/f.txt` and `b/f.txt`.
-- An option that does not apply to the command is accepted and ignored.
-- To diff a file literally named `diff` or `apply`, write `difpatch diff apply other`.
+- Inputs and outputs are handled as raw bytes (valid UTF-8 is not required).
+- Diff headers default to `a/f.txt` and `b/f.txt`. Override them with `-L`/`--label`.
+- Unknown options and flags that do not apply to the chosen subcommand fail with an error.
 
 ```bash
 build/difpatch old.txt new.txt > change.diff
 build/difpatch apply old.txt change.diff > patched.txt
+git diff | build/difpatch apply -i file.txt -
 ```
 
 Do not redirect `apply` output onto its own input file: the shell empties the file
-before difpatch reads it.
+before difpatch reads it. Use `-i`/`--in-place` instead.
 
 ## Errors
 

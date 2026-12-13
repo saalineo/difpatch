@@ -109,14 +109,21 @@ apply_patch(original, patch, max_offset=20, max_fuzz=2)
 ## CLI
 
 ```
-difpatch [diff] OLD NEW [-U N] [--max-cost N]      print a unified diff
-difpatch apply FILE PATCH [--offset N] [--fuzz N]  print FILE with PATCH applied
+difpatch [diff] OLD NEW [-U N] [--max-cost N] [-L LABEL]... [-o PATH]
+difpatch apply FILE PATCH [--offset N] [--fuzz N] [-i | -o PATH]
+difpatch --version
 ```
 
-Output goes to stdout with nothing added. The exit status is 0 on success and nonzero
-on error (including a failed hunk), so it is not `diff(1)`'s "1 means different".
-Diff headers always use the labels `a/f.txt` and `b/f.txt`, which makes the output apply
-with `patch -p1` to a file named `f.txt`. Inputs are processed as raw bytes.
+Pass `-` for one input path to read from stdin (e.g., `git diff | difpatch apply file -`).
+Use `--` before paths starting with `-` or filenames named `diff`/`apply`.
+
+Output goes to stdout with nothing added unless `-o`/`--output` or (for `apply`)
+`-i`/`--in-place` is given. `-i` writes back to `FILE` only after all hunks apply cleanly.
+The exit status is 0 on success and nonzero on error (including unknown flags,
+inapplicable flags for the subcommand, or a failed hunk), so it is not `diff(1)`'s
+"1 means different". Diff headers default to `a/f.txt` and `b/f.txt` (override with
+`-L`/`--label`, up to twice), which makes the output apply with `patch -p1` to a file
+named `f.txt`. Inputs are processed as raw bytes.
 
 ## How it works
 

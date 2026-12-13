@@ -5,14 +5,15 @@ from difpatch.parse import ParsedHunk, ParsedPatch
 from difpatch.tokenize import LineSplitter, Span32, split
 
 
-@fieldwise_init
 struct ApplyOptions(Copyable):
-    var max_offset: Int  # how far (in lines) a hunk may drift; 0 = exact position only
-    var max_fuzz: Int    # context lines ignorable at each end of a hunk; removed lines never are
+    var max_offset: Int    # how far (in lines) a hunk may drift; 0 = exact position only
+    var max_fuzz: Int      # context lines ignorable at each end of a hunk; removed lines never are
+    var track_drift: Bool  # shift each hunk's search origin by the previous hunk's drift
 
-    def __init__(out self):
-        self.max_offset = 0
-        self.max_fuzz = 0
+    def __init__(out self, max_offset: Int = 0, max_fuzz: Int = 0, track_drift: Bool = False):
+        self.max_offset = max_offset
+        self.max_fuzz = max_fuzz
+        self.track_drift = track_drift
 
 
 struct HunkResult(Copyable):
@@ -110,6 +111,7 @@ def apply_report(
     var out = List[Byte](capacity=len(original) + patch.inserted_bytes)  # true upper bound
     var results = List[HunkResult]()
     var cursor = 0  # first original line not yet copied
+    var drift = 0   # cumulative offset from prior applied hunks when opts.track_drift is set
     var out_unterminated = False
 
     for hi in range(len(patch.hunks)):
@@ -117,7 +119,8 @@ def apply_report(
         var title = "hunk " + String(hi + 1) + " " + hunk_header(UInt32(h.old_start), UInt32(h.old_count), UInt32(h.new_start), UInt32(h.new_count))
         var m = _Matcher(h)
         var nold = len(m.old_lines)
-        var p0 = h.old_start - 1 if h.old_count > 0 else h.old_start
+        var base_pos = h.old_start - 1 if h.old_count > 0 else h.old_start
+        var p0 = base_pos + drift if opts.track_drift else base_pos
 
         var pos = -1
         var offset = 0
@@ -144,10 +147,10 @@ def apply_report(
                     ambiguous = True
                 elif fwd:
                     pos = p0 + dist
-                    offset = dist
+                    offset = pos - base_pos
                 elif back:
                     pos = p0 - dist
-                    offset = -dist
+                    offset = pos - base_pos
                 if pos >= 0 or ambiguous:
                     fuzz = f
                     break
@@ -216,6 +219,8 @@ def apply_report(
                 oi += 1
         out_unterminated = len(out) > 0 and out[len(out) - 1] != 10
         cursor = pos + nold
+        if opts.track_drift:
+            drift = offset
         var note = String("")
         if offset != 0 or fuzz != 0:
             note = title + " applied with offset " + String(offset) + ", fuzz " + String(fuzz)

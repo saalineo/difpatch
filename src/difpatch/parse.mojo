@@ -128,14 +128,21 @@ def _is_blank(text: Span[Byte, _], start: Int, end: Int) -> Bool:
 
 
 def _is_signature(text: Span[Byte, _], pos: Int) -> Bool:
-    """The `git format-patch` trailer: "-- ", a version line, then only blank lines."""
-    # shortcut: custom --signature text is rejected; widen only if users need it.
+    """The `git format-patch` trailer: "-- " followed by version or custom signature text."""
     if not (_starts_with(text, pos, "-- \n") or _starts_with(text, pos, "-- \r\n")):
         return False
-    var version = _line_end(text, pos)
-    if version >= len(text) or text[version] < 48 or text[version] > 57:
+    var body = _line_end(text, pos)
+    if body >= len(text) or _is_blank(text, body, len(text)):
         return False
-    return _is_blank(text, _line_end(text, version), len(text))
+    var p = body
+    while p < len(text):
+        var e = _line_end(text, p)
+        if _starts_with(text, p, "@@ ") or _starts_with(text, p, "diff "):
+            return False
+        if _starts_with(text, p, "--- ") and _starts_with(text, e, "+++ "):
+            return False
+        p = e
+    return True
 
 
 def parse_patch(text: Span[Byte, _]) raises -> ParsedPatch:
