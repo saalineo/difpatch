@@ -179,6 +179,37 @@ def main() -> int:
         res = run(["diff", "-R", str(big_old_path), str(big_new_path)])
         assert res.returncode != 0 and b"only valid with apply" in res.stderr, res
 
+        # 3-way merge: clean merge, conflict exit code 1, --diff3, -L labels, -o, and invalid flags.
+        m_base = tmp / "base.txt"
+        m_ours = tmp / "ours.txt"
+        m_theirs = tmp / "theirs.txt"
+        m_out = tmp / "merged.txt"
+        m_base.write_text("1\n2\n3\n4\n")
+        m_ours.write_text("1\nTWO\n3\n4\n")
+        m_theirs.write_text("1\n2\n3\nFOUR\n")
+        res = run(["merge", str(m_base), str(m_ours), str(m_theirs)])
+        assert res.returncode == 0 and res.stdout == b"1\nTWO\n3\nFOUR\n", res
+
+        m_theirs_conflict = tmp / "theirs_conflict.txt"
+        m_theirs_conflict.write_text("1\nZWEI\n3\n4\n")
+        res = run([
+            "merge",
+            "--diff3",
+            "-L", "MINE",
+            "-L", "BASE",
+            "-L", "THEIRS",
+            "-o", str(m_out),
+            str(m_base),
+            str(m_ours),
+            str(m_theirs_conflict),
+        ])
+        assert res.returncode == 1, res
+        assert m_out.read_text() == (
+            "1\n<<<<<<< MINE\nTWO\n||||||| BASE\n2\n=======\nZWEI\n>>>>>>> THEIRS\n3\n4\n"
+        )
+        res = run(["diff", "--diff3", str(old), str(new)])
+        assert res.returncode != 0 and b"only valid with merge" in res.stderr, res
+
     print("PASS test_cli")
     return 0
 

@@ -2,6 +2,7 @@ from difpatch.apply import ApplyOptions, apply_report
 from difpatch.compact import compact_diff
 from difpatch.hunks import group_hunks
 from difpatch.format import format_patch_bytes
+from difpatch.merge import MergeOptions, MergeReport, merge_report
 from difpatch.myers import diff_ids
 from difpatch.parse import parse_patch, reverse_patch
 from difpatch.types import DiffResult
@@ -103,3 +104,23 @@ def apply_patch(
     exactly where it says. Any rejected hunk raises; use apply_report for a dry run."""
     var out = apply_patch_bytes(original.as_bytes(), patch.as_bytes(), max_offset, max_fuzz, reverse)
     return String(from_utf8=out)
+
+
+def merge_bytes(
+    base: Span[Byte, _],
+    ours: Span[Byte, _],
+    theirs: Span[Byte, _],
+    options: MergeOptions = MergeOptions(),
+) raises -> MergeReport:
+    """Three-way merge of ours and theirs relative to base over raw bytes."""
+    return merge_report(base, ours, theirs, options)
+
+
+def merge(
+    base: String,
+    ours: String,
+    theirs: String,
+    options: MergeOptions = MergeOptions(),
+) raises -> MergeReport:
+    """Three-way merge of ours and theirs relative to base."""
+    return merge_report(base.as_bytes(), ours.as_bytes(), theirs.as_bytes(), options)

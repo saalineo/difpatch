@@ -2,6 +2,8 @@ from difpatch.api import (
     apply_patch,
     apply_patch_bytes,
     diff_lines,
+    merge,
+    merge_bytes,
     myers_diff,
     unified_diff,
     unified_diff_bytes,
@@ -30,3 +32,4 @@ from difpatch.parse import (
     reverse_patch,
 )
 from difpatch.apply import ApplyOptions, ApplyReport, HunkResult, apply_report
+from difpatch.merge import MergeConflict, MergeOptions, MergeReport, merge_report
