@@ -3,7 +3,7 @@ from std.sys import argv, exit, stdin, stdout
 from difpatch.api import apply_patch_bytes, merge_bytes, unified_diff_bytes
 from difpatch.merge import MergeOptions
 
-comptime VERSION = "0.1.0"
+comptime VERSION = "0.2.0"
 
 comptime USAGE = """usage:
   difpatch [diff] OLD NEW [-U N] [--max-cost N] [-L LABEL]... [-o PATH]

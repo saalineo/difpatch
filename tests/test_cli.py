@@ -29,7 +29,7 @@ def main() -> int:
     res = run(["-h"])
     assert res.returncode == 0 and b"--version" in res.stdout, res
     res = run(["--version"])
-    assert res.returncode == 0 and res.stdout.decode().strip() == "difpatch 0.1.0", res
+    assert res.returncode == 0 and res.stdout.decode().strip() == "difpatch 0.2.0", res
 
     with tempfile.TemporaryDirectory(prefix="difpatch-cli-") as raw:
         tmp = Path(raw)

@@ -1,6 +1,6 @@
 # difpatch documentation
 
-Reference for difpatch 0.1.0 on Mojo 1.2.0.
+Reference for difpatch 0.2.0 on Mojo 1.2.0.
 
 - [Setup](#setup)
 - [Concepts](#concepts)
