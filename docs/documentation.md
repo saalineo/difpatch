@@ -57,6 +57,8 @@ unified_diff(
     old_label: String = "a/f.txt",
     new_label: String = "b/f.txt",
     max_cost: UInt32 = 0,
+    compact: Bool = True,
+    algorithm: UInt32 = DiffAlgorithm.MYERS,
 ) raises -> String
 ```
 
@@ -66,8 +68,9 @@ Returns the unified diff from `old` to `new`.
 |---|---|
 | `context` | Unchanged lines kept around each change. `0` or more. |
 | `old_label`, `new_label` | Text after `---` and `+++`. |
-| `max_cost` | `0` means a minimal diff. See [Performance](#performance-and-limits). |
+| `max_cost` | `0` means a minimal diff (for `DiffAlgorithm.MYERS`). See [Performance](#performance-and-limits). |
 | `compact` | `True` (default) slides standalone `DELETE`/`INSERT` runs using Git's indent heuristic while preserving edit distance. Pass `False` for raw Myers boundaries. |
+| `algorithm` | `DiffAlgorithm.MYERS` (default), `DiffAlgorithm.PATIENCE` (unique-line anchoring), or `DiffAlgorithm.HISTOGRAM` (patience + low-frequency run anchoring for repetitive inputs). |
 
 - Identical inputs return `""`, with no headers.
 - Raises if `context` is negative, or if there are changes and a label contains

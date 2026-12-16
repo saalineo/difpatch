@@ -210,6 +210,18 @@ def main() -> int:
         res = run(["diff", "--diff3", str(old), str(new)])
         assert res.returncode != 0 and b"only valid with merge" in res.stderr, res
 
+        # --patience and --histogram on diff, merge, and error cases.
+        res = run(["diff", "--patience", str(old), str(new)])
+        assert res.returncode == 0 and b"-b\n+B\n" in res.stdout, res
+        res = run(["diff", "--histogram", str(old), str(new)])
+        assert res.returncode == 0 and b"-b\n+B\n" in res.stdout, res
+        res = run(["merge", "--histogram", str(m_base), str(m_ours), str(m_theirs)])
+        assert res.returncode == 0 and res.stdout == b"1\nTWO\n3\nFOUR\n", res
+        res = run(["diff", "--patience", "--histogram", str(old), str(new)])
+        assert res.returncode != 0 and b"cannot be used together" in res.stderr, res
+        res = run(["apply", "--patience", str(old), str(patch)])
+        assert res.returncode != 0 and b"only valid with diff or merge" in res.stderr, res
+
     print("PASS test_cli")
     return 0
 

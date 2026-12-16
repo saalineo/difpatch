@@ -13,7 +13,7 @@ def run(test: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-TESTS = ["oracle", "tokenize", "myers", "compact", "patch", "roundtrip", "merge"]
+TESTS = ["oracle", "tokenize", "myers", "patience", "compact", "patch", "roundtrip", "merge"]
 
 
 def main() -> int:

@@ -62,12 +62,14 @@ See the [full documentation](docs/documentation.md) for every type, option and e
 
 | Function | What it does |
 |---|---|
-| `unified_diff(old, new, context=3, old_label="a/f.txt", new_label="b/f.txt", max_cost=0, compact=True) -> String` | Unified diff. Returns `""` when the inputs are identical, like `diff` and `git`. |
-| `unified_diff_bytes(old, new, context=3, old_label="a/f.txt", new_label="b/f.txt", max_cost=0, compact=True) -> List[Byte]` | Byte-level unified diff over `Span[Byte, _]`; does not require valid UTF-8. |
+| `unified_diff(old, new, context=3, old_label="a/f.txt", new_label="b/f.txt", max_cost=0, compact=True, algorithm=DiffAlgorithm.MYERS) -> String` | Unified diff. Returns `""` when the inputs are identical, like `diff` and `git`. |
+| `unified_diff_bytes(old, new, context=3, old_label="a/f.txt", new_label="b/f.txt", max_cost=0, compact=True, algorithm=DiffAlgorithm.MYERS) -> List[Byte]` | Byte-level unified diff over `Span[Byte, _]`; does not require valid UTF-8. |
 | `apply_patch(original, patch, max_offset=0, max_fuzz=0, reverse=False) -> String` | Applies a single-file unified diff. **Strict by default**; any rejected hunk raises with the hunk number and the first mismatching line. |
 | `apply_patch_bytes(original, patch, max_offset=0, max_fuzz=0, reverse=False) -> List[Byte]` | Byte-level `apply_patch` over `Span[Byte, _]`; does not require valid UTF-8. |
-| `diff_lines(old, new, max_cost=0, compact=True) -> DiffResult` | Line-level edit script. `EditOp` indices are 0-based line numbers. |
+| `diff_lines(old, new, max_cost=0, compact=True, algorithm=DiffAlgorithm.MYERS) -> DiffResult` | Line-level edit script. `EditOp` indices are 0-based line numbers. |
 | `myers_diff(old: Span[UInt32], new: Span[UInt32], max_cost=0) -> DiffResult` | Low level. Minimal edit script over any two token-ID arrays. |
+| `patience_diff(old: Span[UInt32], new: Span[UInt32], max_cost=0) -> DiffResult` | Low level. Patience pre-anchoring on unique tokens, falling back to Myers on gaps. |
+| `histogram_diff(old: Span[UInt32], new: Span[UInt32], max_cost=0) -> DiffResult` | Low level. Patience + lowest-frequency run anchoring for repetitive inputs. |
 
 Lower-level pieces for power users:
 
@@ -189,7 +191,8 @@ Things measured and **not** kept:
 - **SIMD in the snake loop.** On these corpora snakes are short, and the change made no
   measurable difference (refactor 522 vs 531 ms, logs 190 vs 190 ms), so it was reverted.
 - The Myers core still dominates when many lines repeat, since the prepass cannot remove them
-  (the "repetitive" rows). Use `max_cost` there.
+  (the "repetitive" rows). Use `max_cost` or `DiffAlgorithm.HISTOGRAM` (`--histogram` in the CLI;
+  in `pixi run bench`, `repetitive 20k` drops from 112.2 ms with Myers to 12.9 ms with Histogram).
 
 Buffers are sized once where the size is known (the patcher reserves
 `len(original) + inserted bytes`, an exact upper bound), and tokens are spans, so there is no

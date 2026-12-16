@@ -2,8 +2,9 @@
 
 from difpatch.compact import compact_diff
 from difpatch.myers import diff_ids
+from difpatch.patience import diff_ids_patience
 from difpatch.tokenize import LineSplitter, Span32, TokenizedPair, tokenize_pair
-from difpatch.types import DiffResult, OpTag
+from difpatch.types import DiffAlgorithm, DiffResult, OpTag
 
 
 struct MergeOptions(Copyable):
@@ -14,6 +15,7 @@ struct MergeOptions(Copyable):
     var marker_size: Int
     var max_cost: UInt32
     var compact: Bool
+    var algorithm: UInt32
 
     def __init__(
         out self,
@@ -24,6 +26,7 @@ struct MergeOptions(Copyable):
         marker_size: Int = 7,
         max_cost: UInt32 = 0,
         compact: Bool = True,
+        algorithm: UInt32 = DiffAlgorithm.MYERS,
     ):
         self.ours_label = ours_label
         self.base_label = base_label
@@ -32,6 +35,7 @@ struct MergeOptions(Copyable):
         self.marker_size = marker_size
         self.max_cost = max_cost
         self.compact = compact
+        self.algorithm = algorithm
 
 
 @fieldwise_init
@@ -182,9 +186,18 @@ def _diff_side(
     side: Span[Byte, _],
     max_cost: UInt32,
     compact: Bool,
+    algorithm: UInt32,
 ) raises -> _SideDiff:
     var pair = tokenize_pair(base, side, LineSplitter())
-    var result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+    var result: DiffResult
+    if algorithm == DiffAlgorithm.PATIENCE:
+        result = diff_ids_patience(Span(pair.old.ids), Span(pair.new.ids), max_cost, histogram=False)
+    elif algorithm == DiffAlgorithm.HISTOGRAM:
+        result = diff_ids_patience(Span(pair.old.ids), Span(pair.new.ids), max_cost, histogram=True)
+    elif algorithm == DiffAlgorithm.MYERS:
+        result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+    else:
+        raise Error("difpatch: unknown diff algorithm " + String(algorithm))
     if compact:
         result = compact_diff(
             result^,
@@ -212,8 +225,8 @@ def merge_report(
     if options.marker_size < 1:
         raise Error("difpatch merge: marker_size must be at least 1")
 
-    var ours_diff = _diff_side(base, ours, options.max_cost, options.compact)
-    var theirs_diff = _diff_side(base, theirs, options.max_cost, options.compact)
+    var ours_diff = _diff_side(base, ours, options.max_cost, options.compact, options.algorithm)
+    var theirs_diff = _diff_side(base, theirs, options.max_cost, options.compact, options.algorithm)
     ref base_spans = ours_diff.pair.old.spans
     ref ours_spans = ours_diff.pair.new.spans
     ref ours_changes = ours_diff.changes

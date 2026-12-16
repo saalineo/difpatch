@@ -2,6 +2,7 @@ from std.sys import argv, exit, stdin, stdout
 
 from difpatch.api import apply_patch_bytes, merge_bytes, unified_diff_bytes
 from difpatch.merge import MergeOptions
+from difpatch.types import DiffAlgorithm
 
 comptime VERSION = "0.2.0"
 
@@ -14,6 +15,8 @@ comptime USAGE = """usage:
 Pass '-' for one input path to read from stdin. Use '--' before paths starting with '-'.
 
   -U N, --context N   context lines per hunk (default 3)
+  --patience          use patience pre-anchoring on unique lines
+  --histogram         use histogram pre-anchoring (patience + low-frequency fallback)
   --max-cost N        bound the diff search; faster on huge unrelated files, may not be minimal
   -L, --label LABEL   override ---/+++ or conflict labels (diff: old, new; merge: ours, base, theirs)
   --offset N          let hunks drift up to N lines (default 0: exact position only)
@@ -87,6 +90,8 @@ def main() raises:
     var in_place = False
     var reverse = False
     var diff3 = False
+    var algorithm = DiffAlgorithm.MYERS
+    var algo_flag = String("")
     var context_flag = String("")
     var max_cost_flag = String("")
     var label_flag = String("")
@@ -119,6 +124,18 @@ def main() raises:
             i += 1
         elif arg == "--diff3":
             diff3 = True
+            i += 1
+        elif arg == "--patience":
+            if algo_flag != "" and algo_flag != arg:
+                raise Error("--patience and --histogram cannot be used together")
+            algorithm = DiffAlgorithm.PATIENCE
+            algo_flag = arg
+            i += 1
+        elif arg == "--histogram":
+            if algo_flag != "" and algo_flag != arg:
+                raise Error("--patience and --histogram cannot be used together")
+            algorithm = DiffAlgorithm.HISTOGRAM
+            algo_flag = arg
             i += 1
         elif arg == "-U" or arg == "--context":
             context = number(arg, need_value(args, i, arg))
@@ -170,6 +187,8 @@ def main() raises:
             raise Error(label_flag + " is only valid with diff or merge")
         if diff3:
             raise Error("--diff3 is only valid with merge")
+        if algo_flag != "":
+            raise Error(algo_flag + " is only valid with diff or merge")
     elif command == "merge":
         if context_flag != "":
             raise Error(context_flag + " is only valid with diff")
@@ -226,6 +245,7 @@ def main() raises:
             theirs_label=theirs_label,
             diff3=diff3,
             max_cost=UInt32(max_cost),
+            algorithm=algorithm,
         )
         var report = merge_bytes(Span(base_bytes), Span(ours_bytes), Span(theirs_bytes), opts)
         if report.has_conflicts():
@@ -242,7 +262,9 @@ def main() raises:
             output = apply_patch_bytes(Span(first), Span(second), offset, fuzz, reverse)
         else:
             # unified_diff_bytes owns the ---/+++ header contract, including these default labels.
-            output = unified_diff_bytes(Span(first), Span(second), context, old_label, new_label, UInt32(max_cost))
+            output = unified_diff_bytes(
+                Span(first), Span(second), context, old_label, new_label, UInt32(max_cost), True, algorithm
+            )
 
     if has_output:
         write_file_bytes(output_path, output)

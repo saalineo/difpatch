@@ -5,21 +5,49 @@ from difpatch.format import format_patch_bytes
 from difpatch.merge import MergeOptions, MergeReport, merge_report
 from difpatch.myers import diff_ids
 from difpatch.parse import parse_patch, reverse_patch
-from difpatch.types import DiffResult
+from difpatch.patience import diff_ids_patience
+from difpatch.types import DiffAlgorithm, DiffResult
 from difpatch.tokenize import LineSplitter, tokenize_pair
+
+
+def _diff_tokens(
+    old: Span[UInt32, _],
+    new: Span[UInt32, _],
+    max_cost: UInt32,
+    algorithm: UInt32,
+) raises -> DiffResult:
+    if algorithm == DiffAlgorithm.PATIENCE:
+        return diff_ids_patience(old, new, max_cost, histogram=False)
+    if algorithm == DiffAlgorithm.HISTOGRAM:
+        return diff_ids_patience(old, new, max_cost, histogram=True)
+    if algorithm == DiffAlgorithm.MYERS:
+        return diff_ids(old, new, max_cost)
+    raise Error("difpatch: unknown diff algorithm " + String(algorithm))
 
 
 def myers_diff(old: Span[UInt32, _], new: Span[UInt32, _], max_cost: UInt32 = 0) raises -> DiffResult:
     return diff_ids(old, new, max_cost)
 
 
+def patience_diff(old: Span[UInt32, _], new: Span[UInt32, _], max_cost: UInt32 = 0) raises -> DiffResult:
+    return diff_ids_patience(old, new, max_cost, histogram=False)
+
+
+def histogram_diff(old: Span[UInt32, _], new: Span[UInt32, _], max_cost: UInt32 = 0) raises -> DiffResult:
+    return diff_ids_patience(old, new, max_cost, histogram=True)
+
+
 def diff_lines(
-    old: String, new: String, max_cost: UInt32 = 0, compact: Bool = True
+    old: String,
+    new: String,
+    max_cost: UInt32 = 0,
+    compact: Bool = True,
+    algorithm: UInt32 = DiffAlgorithm.MYERS,
 ) raises -> DiffResult:
     var old_bytes = old.as_bytes()
     var new_bytes = new.as_bytes()
     var pair = tokenize_pair(old_bytes, new_bytes, LineSplitter())
-    var result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+    var result = _diff_tokens(Span(pair.old.ids), Span(pair.new.ids), max_cost, algorithm)
     if compact:
         result = compact_diff(
             result^,
@@ -41,11 +69,12 @@ def unified_diff_bytes(
     new_label: String = "b/f.txt",
     max_cost: UInt32 = 0,
     compact: Bool = True,
+    algorithm: UInt32 = DiffAlgorithm.MYERS,
 ) raises -> List[Byte]:
     """Unified diff of old -> new as raw bytes; empty when they are identical."""
     # The API owns ---/+++ headers; the CLI only supplies its default labels.
     var pair = tokenize_pair(old, new, LineSplitter())
-    var result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+    var result = _diff_tokens(Span(pair.old.ids), Span(pair.new.ids), max_cost, algorithm)
     if compact:
         result = compact_diff(
             result^,
@@ -68,9 +97,12 @@ def unified_diff(
     new_label: String = "b/f.txt",
     max_cost: UInt32 = 0,
     compact: Bool = True,
+    algorithm: UInt32 = DiffAlgorithm.MYERS,
 ) raises -> String:
     """Unified diff of old -> new; empty string when they are identical."""
-    var out = unified_diff_bytes(old.as_bytes(), new.as_bytes(), context, old_label, new_label, max_cost, compact)
+    var out = unified_diff_bytes(
+        old.as_bytes(), new.as_bytes(), context, old_label, new_label, max_cost, compact, algorithm
+    )
     return String(from_utf8=out)
 
 

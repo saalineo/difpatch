@@ -4,8 +4,10 @@ from difpatch.apply import ApplyOptions, apply_report
 from difpatch.format import format_patch
 from difpatch.hunks import group_hunks
 from difpatch.myers import diff_ids
+from difpatch.patience import diff_ids_patience
 from difpatch.parse import parse_patch
 from difpatch.tokenize import ByteSplitter, LineSplitter, Splitter, WordSplitter, tokenize_pair
+from difpatch.types import DiffResult
 from support.prng import Prng
 
 
@@ -96,13 +98,24 @@ def ms(start: Int, end: Int) -> Float64:
     return Float64(end - start) / 1e6
 
 
-def run[S: Splitter](name: String, old: String, new: String, splitter: S, max_cost: UInt32 = 0) raises:
+def run[S: Splitter](
+    name: String,
+    old: String,
+    new: String,
+    splitter: S,
+    max_cost: UInt32 = 0,
+    histogram: Bool = False,
+) raises:
     var ob = old.as_bytes()
     var nb = new.as_bytes()
     var t0 = perf_counter_ns()
     var pair = tokenize_pair(ob, nb, splitter)
     var t1 = perf_counter_ns()
-    var result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
+    var result: DiffResult
+    if histogram:
+        result = diff_ids_patience(Span(pair.old.ids), Span(pair.new.ids), max_cost, histogram=True)
+    else:
+        result = diff_ids(Span(pair.old.ids), Span(pair.new.ids), max_cost)
     var t2 = perf_counter_ns()
     var hunks = group_hunks(result.ops, 3)
     var text = format_patch(hunks, ob, pair.old.spans, nb, pair.new.spans, "a", "b")
@@ -124,8 +137,10 @@ def main() raises:
     run("logs (same run)    ", logs_a, logs(200000, 2, True), LineSplitter())
     run("logs (unrelated)   ", logs(20000, 2, False), logs(20000, 99, False), LineSplitter(), 1000)
     var rep_a = repetitive(20000, 7, 0)
-    run("repetitive 20k     ", rep_a, repetitive(20000, 7, 10), LineSplitter())
-    run("repetitive, capped ", rep_a, repetitive(20000, 7, 10), LineSplitter(), 500)
+    var rep_b = repetitive(20000, 7, 10)
+    run("repetitive 20k     ", rep_a, rep_b, LineSplitter())
+    run("repetitive, hist   ", rep_a, rep_b, LineSplitter(), 0, True)
+    run("repetitive, capped ", rep_a, rep_b, LineSplitter(), 500)
     var mini = minified(30000, 4)
     var mini2 = mini.replace("f777(", "g777(")
     run("minified (lines)   ", mini, mini2, LineSplitter())

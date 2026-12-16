@@ -4,6 +4,12 @@ struct OpTag:
     comptime INSERT = UInt32(2)
 
 
+struct DiffAlgorithm:
+    comptime MYERS = UInt32(0)
+    comptime PATIENCE = UInt32(1)
+    comptime HISTOGRAM = UInt32(2)
+
+
 @fieldwise_init
 struct EditOp(Copyable):
     var tag: UInt32

@@ -2,13 +2,15 @@ from difpatch.api import (
     apply_patch,
     apply_patch_bytes,
     diff_lines,
+    histogram_diff,
     merge,
     merge_bytes,
     myers_diff,
+    patience_diff,
     unified_diff,
     unified_diff_bytes,
 )
-from difpatch.types import DiffResult, EditOp, Hunk, OpTag
+from difpatch.types import DiffAlgorithm, DiffResult, EditOp, Hunk, OpTag
 from difpatch.tokenize import (
     ByteSplitter,
     LineSplitter,
@@ -21,6 +23,7 @@ from difpatch.tokenize import (
 )
 from difpatch.compact import compact_diff
 from difpatch.myers import diff_ids
+from difpatch.patience import diff_ids_patience
 from difpatch.hunks import group_hunks
 from difpatch.format import format_patch, format_patch_bytes, hunk_header
 from difpatch.parse import (
