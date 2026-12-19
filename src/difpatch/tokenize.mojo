@@ -130,8 +130,8 @@ def tokenize_pair[
                 if e.hash == h and Int(e.len) == end - pos:
                     var rep = old if e.side == 0 else new
                     # Inline 16-byte compare: a helper taking both spans trips the aliasing check.
-                    var rp = rep.unsafe_ptr() + Int(e.start)
-                    var sp = src.unsafe_ptr() + pos
+                    var rp = rep.unsafe_ptr().unsafe_offset(Int(e.start))
+                    var sp = src.unsafe_ptr().unsafe_offset(pos)
                     var n_bytes = end - pos
                     var same = True
                     var k = 0

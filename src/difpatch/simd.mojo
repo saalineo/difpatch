@@ -56,11 +56,11 @@ def hash_span(src: Span[Byte, _], start: Int, end: Int) -> UInt64:
     """8 bytes per step multiply-fold hash (the byte-wise FNV was serial and slow)."""
     comptime K = UInt64(0x9E3779B97F4A7C15)
     var n = end - start
-    var p = src.unsafe_ptr() + start
+    var p = src.unsafe_ptr().unsafe_offset(start)
     var h = K ^ UInt64(n)
     var i = 0
     while i + 8 <= n:
-        var w = (p + i).bitcast[UInt64]().unsafe_load[alignment=1]()
+        var w = p.unsafe_offset(i).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
         h = (h ^ w) * K
         h ^= h >> 32
         i += 8
